@@ -64,6 +64,8 @@ export const bridgeApi: Api = {
   board: call('board'),
   bossBoard: call('bossBoard'),
   placement: call('placement'),
+  computeFishHead: call('computeFishHead'),
+  fishHead: call('fishHead'),
   rescan: call('rescan'),
   setMatchStrategy: call('setMatchStrategy'),
   setCovenantIncomplete: call('setCovenantIncomplete'),
@@ -144,4 +146,6 @@ export const bridgeApi: Api = {
   onDeepLink: listen('deepLink'),
   onHotkey: listen('hotkey'),
   onFieldHotkey: listen('fieldHotkey'),
+  onFishHotkey: listen('fishHotkey'),
+  onFishHead: listen('fishHead'),
 }

@@ -1,6 +1,6 @@
 // 原型用的假后端：数据取自参考项目的当期数据表，本局信息仿照 TestData/info-ingame-1920x1080.png。
 // 禁用推算是粗略的假实现，只为让界面能走通；真实逻辑在参考项目的 BanScreenAnalyzer。
-import type { Api, BanGroup, ControlJob, ControlMode, GameAction, BoardView, Catalog, CollectionMatch, CovenantGoal, Economy, EmulatorInstance, FieldState, PlacementPlan, Income, Lineup, MatchInfo, MatchRecord, MyTip, Roster, RosterOperator, RosterScanStatus, RoundEnemies, RoundEnemy, RoundEnemyOptions, ScanStatus, Session, StrategyAdvice, AdaptAdvice, Settings, UpdateStatus } from './types'
+import type { Api, BanGroup, ControlJob, ControlMode, GameAction, BoardView, Catalog, CollectionMatch, CovenantGoal, Economy, EmulatorInstance, FieldCell, FieldState, FishHeadMove, FishHeadPlan, FishHeadResult, FishHeadUnit, PlacementPlan, Income, Lineup, MatchInfo, MatchRecord, MyTip, Roster, RosterOperator, RosterScanStatus, RoundEnemies, RoundEnemy, RoundEnemyOptions, ScanStatus, Session, StrategyAdvice, AdaptAdvice, Settings, UpdateStatus } from './types'
 import raw from '../mock/catalog.json'
 import boardData from '../mock/board.json'
 import bossBoards from '../mock/boss-boards.json'
@@ -326,6 +326,8 @@ let settings: Settings = {
   placementGoal: 'balanced',
   fieldAuto: false,
   fieldHotkey: 'Alt+F',
+  fishHotkey: 'Alt+G',
+  fish: { goal: 'single', fishCount: 2, maxAegir: 8, includeBench: true, pinned: 'auto', food: '' },
   collect: location.search.includes('collect'),
   // 官网上的侧栏演示（/demo/?demo）不弹「发现新版本」
   autoCheckUpdate: !location.search.includes('demo'),
@@ -488,7 +490,8 @@ const fieldListeners = new Set<(f: FieldState) => void>()
 const sure = (zone: 'bench' | 'board', col: number, row: number, tier: number, operator: string, source: FieldState['units'][number]['source'] = 'drag') =>
   ({ zone, col, row, tier, operator, source, status: 'sure' as const, candidates: [] })
 let field: FieldState = {
-  mapId: 'm01',
+  // ?nomap：棋盘认不出地图（人认得出），看鱼头卡片的「地图」选单
+  mapId: location.search.includes('nomap') ? null : 'm01',
   round: 6,
   updatedAt: '2026-11-14T10:06:57Z',
   units: [
@@ -559,6 +562,57 @@ function board(): BoardView | null {
   const side = settings.routes.side === 'auto' ? (boss ? 'right' : null) : settings.routes.side
   return { mapId: field.mapId!, round: boss ? 14 : 6, bossRound: boss, solo: location.search.includes('solo'), walkable: m.walkable, cells: m.cells ?? null, bossWalkable: m.bossWalkable, routes: lv.routes, bossSpots: lv.bossSpots, side: boss ? side : null }
 }
+// 鱼头计算器（2026-11-30）：浏览器里给一份固定的演示结果（m01），按目标换形状；按 Alt+G 当作快捷键
+const fishListeners = new Set<(r: FishHeadResult) => void>()
+let fishResult: FishHeadResult | null = null
+/** 这一局在卡片「地图」里选的地图；'' 为自动 */
+let fishMap = ''
+function fishDemo(): FishHeadResult {
+  const opts = settings.fish ?? { goal: 'single', fishCount: 2, maxAegir: 8, includeBench: true, pinned: 'auto', food: '' }
+  const b = (col: number, row: number) => ({ zone: 'board' as const, col, row })
+  const bench = (col: number) => ({ zone: 'bench' as const, col, row: 0 })
+  type Face = FishHeadMove['facing']
+  const mv = (operator: string, from: FieldCell, to: FieldCell, facing: Face, role: FishHeadMove['role']): FishHeadMove => ({ operator, from, to, facing, role })
+  const unit = (m: FishHeadMove, i: number, atk: number, gain: number, block: number, fate: FishHeadUnit['fate'], fish: number): FishHeadUnit => ({
+    operator: m.operator, cell: m.to, role: m.role as FishHeadUnit['role'], atk, atkGain: gain, block, marked: m.role === 'fish' ? 0 : i, hp: 4100,
+    damage: (m.role === 'fish' ? 0 : i) * 5000, fate, kills: m.role === 'fish' ? Math.max(0, 6 - fish) : 0,
+  })
+  const plan = (moves: FishHeadMove[], fish: number, layers: number, atk: number, keepEmpty: FieldCell | null): FishHeadPlan => {
+    const chain = moves.filter((m) => m.role !== 'bench')
+    const units = chain.map((m, i) => unit(m, i, m.role === 'fish' ? atk / fish : 700, m.role === 'fish' ? atk / fish - 700 : 300 * (chain.length - i), 2,
+      m.role === 'fish' ? 'alive' : i >= chain.length - 3 ? (m.role === 'food' ? 'knockedOut' : 'revived') : 'knockedOut', fish))
+    return { moves, units, layers: { devour: 20, deploy: 5, kills: layers - 33, sacrifice: 0, revive: 8, total: layers }, score: { routeHits: fish, fishAtk: atk, hazard: 0, route: 4 + fish, layers }, keepEmpty, board: '' }
+  }
+  // 只有玩家在「食物」里指定了人才放食物（演示一律从整备区第 2 格拿过来）
+  const food = opts.food ? mv(opts.food, bench(2), b(0, 0), 'up', 'food') : null
+  const single = [
+    mv('水月', bench(4), b(1, 2), 'down', 'fish'), mv('乌尔比安', b(3, 1), b(1, 3), 'left', 'link'), mv('斯卡蒂', b(5, 1), b(0, 3), 'up', 'link'),
+    mv('歌蕾蒂娅', bench(7), b(0, 2), 'up', 'link'), mv('幽灵鲨', b(4, 0), b(0, 1), food ? 'up' : 'right', food ? 'link' : 'front'),
+    ...(food ? [food] : []),
+  ]
+  const multi = [
+    mv('水月', bench(4), b(1, 1), 'down', 'fish'), mv('幽灵鲨', b(4, 0), b(0, 2), 'right', 'fish'),
+    ...(opts.fishCount === 3 ? [mv('歌蕾蒂娅', bench(7), b(2, 2), 'left', 'fish')] : []),
+    mv('乌尔比安', b(3, 1), b(1, 2), 'down', 'link'), mv('斯卡蒂', b(5, 1), b(1, 3), 'left', 'link'), mv('浊心斯卡蒂', bench(8), b(0, 3), 'up', 'front'),
+  ]
+  const fishN = opts.goal === 'multi' ? opts.fishCount : 1
+  const best = opts.goal === 'multi' ? multi : single
+  const atk = opts.goal === 'multi' ? 2 * 2950 + 1350 : 5620 + (food ? 1100 : 0)
+  return {
+    basedOn: field.updatedAt, computedAt: new Date().toISOString(), goal: opts.goal, fishCount: opts.fishCount,
+    plans: [
+      plan(best, fishN, opts.goal === 'layers' ? 73 : 64, atk, opts.goal === 'multi' || !food ? b(0, 0) : null),
+      plan(best.map((m) => (m.to.zone === 'board' ? { ...m, to: { ...m.to, col: m.to.col + 4 } } : m)), fishN, 61, atk - 300, null),
+    ],
+    notes: opts.goal === 'multi' ? [] : ['本回合有空中敌人，安哲拉当指定终端。'].slice(0, location.search.includes('fly') ? 1 : 0),
+    assumptions: ['按局外 0 练度算：不算模组、潜能、信赖；吞噬那一下扣一次防御（含装备）', '阿戈尔层数没读到，按 0 算', '上场人数不变（6 人）'],
+    // ?hazard：演示坏地板（活性源石 / 沼泽）的标示
+    hazards: location.search.includes('hazard')
+      ? [{ cell: b(3, 1), kind: 'infection' }, { cell: b(3, 2), kind: 'infection' }, { cell: b(4, 0), kind: 'mire' }]
+      : [],
+  }
+}
+
 const placementListeners = new Set<(p: PlacementPlan | null) => void>()
 const placement = (): PlacementPlan | null => {
   if (!location.search.includes('placement')) return null
@@ -701,6 +755,35 @@ export const mockApi: Api = {
   board: () => wait(board(), 0),
   bossBoard: (q) => wait(bossBoard(q), 0),
   placement: () => wait(placement(), 0),
+  // 假数据：认场时刷新场上时间；?fishEmpty 演示阿戈尔不够、算不了；?nomap 演示认不出地图（在「地图」选了才算）
+  computeFishHead: async (recognize, map) => {
+    if (recognize) {
+      field = { ...field, updatedAt: new Date().toISOString() }
+      fieldListeners.forEach((cb) => cb(structuredClone(field)))
+    }
+    if (map !== undefined) fishMap = map
+    const mapId = fishMap || field.mapId
+    const empty = (note: string): FishHeadResult => ({ basedOn: field.updatedAt, computedAt: new Date().toISOString(), goal: settings.fish?.goal ?? 'single', fishCount: 2, plans: [], notes: [note], assumptions: [], hazards: [], mapId: mapId ?? null, mapPicked: !!fishMap, cells: null })
+    const r: FishHeadResult = !mapId
+      ? empty('认不出这是哪张地图（棋盘识别没对上），在「地图」选这一局的地图再算。')
+      : location.search.includes('fishEmpty')
+        ? empty('可用的阿戈尔不足 3 名不同干员，盟约不会激活。')
+        : { ...fishDemo(), mapId, mapPicked: !!fishMap, cells: (boardData as Record<string, any>)[mapId]?.cells ?? null }
+    fishResult = r
+    await new Promise((res) => setTimeout(res, recognize ? 700 : 150))
+    fishListeners.forEach((cb) => cb(structuredClone(r)))
+    return structuredClone(r)
+  },
+  fishHead: () => wait(fishResult, 0),
+  onFishHead: (cb) => {
+    fishListeners.add(cb)
+    return () => fishListeners.delete(cb)
+  },
+  onFishHotkey: (cb) => {
+    const f = (e: KeyboardEvent) => e.altKey && e.code === 'KeyG' && (e.preventDefault(), cb())
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  },
   onBoard: (cb) => {
     boardListeners.add(cb)
     return () => boardListeners.delete(cb)

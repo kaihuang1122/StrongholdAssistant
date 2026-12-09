@@ -870,6 +870,13 @@ export interface Settings {
    */
   fieldHotkey: string
   /**
+   * 鱼头计算器快捷键（2026-11-30），默认 'Alt+G'，'' 为关闭；写法和接收方式同 fieldHotkey。
+   * 按下时宿主推送 fishHotkey，界面调 computeFishHead(true)：先认一次场上（不触发站位推荐）再算
+   */
+  fishHotkey: string
+  /** 鱼头计算器的选项（卡片上切换，跟着设置文件存）；旧宿主没有这一项 */
+  fish?: FishHeadOptions
+  /**
    * 帮助改进识别（v1.0.5，默认 false）：打开后宿主在对局里存下认人用的截图和记录（任务 235），最近 3 局，
    * 一局约 40 MB，存在本机数据文件夹的 collect/ 下；玩家在设置里把某一局导出成 zip 发给我们。关掉时不删已存的
    */
@@ -1573,6 +1580,91 @@ export interface PlacementPlan {
 /** 站位推荐的目标：leak 漏怪最少；balanced 平衡（默认）；layers 叠层最多 */
 export type PlacementGoal = 'leak' | 'balanced' | 'layers'
 
+/**
+ * 鱼头计算器（2026-11-30）：只排阿戈尔的吞噬摆法（格子与朝向），与站位推荐独立。
+ * 规则见宿主 ASPAssistant.Core.Aegir（DevourResolver、FishHeadSolver）
+ */
+export type FishGoal = 'single' | 'multi' | 'layers'
+
+/** 鱼头计算器的选项（宿主 FishHeadOptions） */
+export interface FishHeadOptions {
+  /** single 单大鱼、multi 多大鱼、layers 层数优先 */
+  goal: FishGoal
+  /** 多大鱼的终端数：2 或 3 */
+  fishCount: number
+  /** 本次最多用几名阿戈尔：3～8 */
+  maxAegir: number
+  /** 整备区的阿戈尔也列入候选（只换阿戈尔，上场人数不变） */
+  includeBench: boolean
+  /** 指定终端：干员名；'auto' 本回合有空中敌人时用安哲拉；'' 不指定。指定的不检查射程 */
+  pinned: string
+  /** 食物：玩家指定的非阿戈尔干员名，放到链的最前端被吃掉；'' 不放食物（2026-12-01 起默认） */
+  food: string
+}
+
+/** 鱼头计算器的结果：前 3 名摆法（格子组合互不相同），算不了时 plans 为空、notes 写原因 */
+export interface FishHeadResult {
+  /** 依据的场上状态（FieldState.updatedAt） */
+  basedOn: string
+  computedAt: string
+  goal: FishGoal
+  fishCount: number
+  plans: FishHeadPlan[]
+  /** 给玩家看的提示，如「鱼头站不到这回合的敌人路线上」「可用的阿戈尔不足 3 名不同干员」 */
+  notes: string[]
+  /** 这次用了哪些假设，如「阿戈尔层数没读到，按 0 算」 */
+  assumptions: string[]
+  /** 这张图的坏地板：infection 活性源石（站着持续掉血）、mire 沼泽（攻速逐渐下降）。大鱼不站，其余还站着的人尽量不站 */
+  hazards: { cell: FieldCell; kind: 'infection' | 'mire' }[]
+  /** 这次用的地图 id；认不出地图时为 null（2026-12-08 起，旧宿主没有） */
+  mapId?: string | null
+  /** 地图是玩家在卡片「地图」里选的（棋盘认不出时用，只在这一局有效） */
+  mapPicked?: boolean
+  /** 这张地图的格子字符（同 BoardView.cells），小棋盘画高台、不能放的格子用；认不出地图时为 null */
+  cells?: string[] | null
+}
+
+export interface FishHeadPlan {
+  /** 要挪的人：上阵的阿戈尔与食物（role 为 fish / link / front / food），放回整备区的阿戈尔（bench） */
+  moves: FishHeadMove[]
+  /** 结构里每人开战结算后的数值，按吞噬顺序（大鱼在前） */
+  units: FishHeadUnit[]
+  /** 本回合开战叠层的细项 */
+  layers: { devour: number; deploy: number; kills: number; sacrifice: number; revive: number; total: number }
+  /** routeHits 站得到路线的大鱼条数；fishAtk 大鱼攻击总和；hazard 开战后还站在坏地板上的人数 */
+  score: { routeHits: number; fishAtk: number; hazard: number; route: number; layers: number }
+  /** 最前端正前方必须空着的格子（放了人会被吃）；没有为 null */
+  keepEmpty: FieldCell | null
+  /** 文字棋盘（除错用） */
+  board: string
+}
+
+export interface FishHeadMove {
+  operator: string
+  from: FieldCell
+  to: FieldCell
+  facing: 'right' | 'down' | 'left' | 'up' | null
+  /** fish 大鱼；link 链或回路上的人；front 链的最前端；food 食物（会被吃掉）；bench 放回整备区 */
+  role: 'fish' | 'link' | 'front' | 'food' | 'bench'
+}
+
+export interface FishHeadUnit {
+  operator: string
+  cell: FieldCell
+  role: 'fish' | 'link' | 'front' | 'food'
+  /** 开战吞噬后的攻击（局外 0 练度） */
+  atk: number
+  atkGain: number
+  block: number
+  /** 被标记次数：开战挨一下 5000 × 次数的物理伤害（扣一次防御） */
+  marked: number
+  hp: number
+  damage: number
+  /** alive 扛住或没被吃；substitute 归溟幽灵鲨换成替身；knockedOut 倒下；revived 倒下后复活 */
+  fate: 'alive' | 'substitute' | 'knockedOut' | 'revived'
+  kills: number
+}
+
 /** 一种摆法的模拟结果（近似）：按真实强度 */
 export interface PlacementOutcome {
   /** 本回合总敌人数（各种可能的怪组按概率平均，保留一位小数） */
@@ -1711,6 +1803,15 @@ export interface Api {
   bossBoard(query: { bossId: string; mapId: string; solo: boolean; round: number }): Promise<BoardView | null>
   /** 站位推荐（任务 169 只定接口，还没接）：现在总是 null */
   placement(): Promise<PlacementPlan | null>
+  /**
+   * 鱼头计算器（2026-11-30）：recognize 为 true（快捷键、卡片的「计算」）时先认一次场上，且不触发站位推荐，再算；
+   * false（切换目标或选项）用现有的场上快照重算。也推送 fishHead。再按一次会取消还没算完的那次，被取代的那次返回 null。
+   * 认不了场上时以错误返回，错误文字直接给用户看。人认出来了、地图认不出时照常返回，notes 请玩家在「地图」选。
+   * map（2026-12-08）：不传沿用这一局选过的地图；'' 改回自动（用棋盘识别的结果）；地图 id 为这一局手动指定，优先于识别结果，换一局就失效
+   */
+  computeFishHead(recognize: boolean, map?: string): Promise<FishHeadResult | null>
+  /** 最近一次的鱼头结果；还没算过为 null */
+  fishHead(): Promise<FishHeadResult | null>
   /** 立即识别当前画面的开局信息页；失败时以错误返回，错误文字直接给用户看 */
   rescan(): Promise<MatchInfo>
   /**
@@ -1871,6 +1972,10 @@ export interface Api {
   onHotkey(cb: () => void): () => void
   /** 后端推送：用户按了「识别场上」快捷键（Settings.fieldHotkey，v1.0.1）。界面收到后调 recognizeField；宿主不激活助手窗口 */
   onFieldHotkey(cb: () => void): () => void
+  /** 后端推送：用户按了鱼头计算器快捷键（Settings.fishHotkey）。界面收到后调 computeFishHead(true)；宿主不激活助手窗口 */
+  onFishHotkey(cb: () => void): () => void
+  /** 后端推送：鱼头结果算好了 */
+  onFishHead(cb: (r: FishHeadResult) => void): () => void
   /** 历史记录（v0.7.0），新到旧 */
   history(): Promise<MatchRecord[]>
   deleteRecord(id: string): Promise<void>

@@ -321,10 +321,10 @@
 
   // 按键录制：修饰键按 Ctrl、Alt、Shift、Win 的顺序，再接主键（写法见 Settings.toggleHotkey）。
   // v0.7.2 起允许单键：单键只在游戏或助手在前台时生效、不拦截按键（宿主实现）
-  let recording = $state<'toggle' | 'refresh' | 'route' | 'field' | 'stop' | null>(null)
+  let recording = $state<'toggle' | 'refresh' | 'route' | 'field' | 'fish' | 'stop' | null>(null)
   let hkMsg = $state('')
   /** hkMsg 是哪一个按键给的，提示显示在那一行下面 */
-  let hkFor = $state<'toggle' | 'refresh' | 'route' | 'field' | 'stop' | null>(null)
+  let hkFor = $state<'toggle' | 'refresh' | 'route' | 'field' | 'fish' | 'stop' | null>(null)
   const keyName = (e: KeyboardEvent) =>
     e.key === ' ' ? 'Space' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key.length === 1 ? e.key.toUpperCase() : e.key
   // 单键要收得到（v0.9.1）：游戏是管理员身份、助手不是时，单独按的键收不到，只收组合键
@@ -350,6 +350,7 @@
     if (target === 'toggle') applyHotkey(combo)
     else if (target === 'route') setRoutes({ hotkey: combo })
     else if (target === 'field') set('fieldHotkey', combo)
+    else if (target === 'fish') set('fishHotkey', combo)
     else if (target === 'stop') control.set({ stopHotkey: combo })
     else set('refreshKey', combo)
   }
@@ -973,6 +974,23 @@
         <p class="note bad">「{keyLabel(app.settings.fieldHotkey)}」{blockedWhat(app.settings.fieldHotkey)}，游戏是以管理员身份运行的，在游戏里按收不到。换成组合键，或者打开下面的「以管理员身份运行」。</p>
       {:else}
         <p class="note">休整期在棋盘画面按一下：认一次场上和整备区的人，算一次推荐站位，游戏画面上的推荐跟着更新。</p>
+      {/if}
+      <!-- 鱼头计算器（2026-11-30）：认一次场上，只排阿戈尔的吞噬摆法，不动站位推荐 -->
+      <div class="hk">
+        <span class="hkl">鱼头计算器</span>
+        <button class="hkb" class:rec={recording === 'fish'} onclick={() => ((recording = recording === 'fish' ? null : 'fish'), (hkMsg = ''))} onkeydown={recordKey}>
+          {recording === 'fish' ? '按下新的按键…' : keyLabel(app.settings.fishHotkey ?? '') || '未设置'}
+        </button>
+        {#if app.settings.fishHotkey && recording !== 'fish'}<button class="link" onclick={() => set('fishHotkey', '')}>关闭</button>{/if}
+      </div>
+      {#if hkMsg && hkFor === 'fish'}
+        <p class="note bad">{hkMsg}</p>
+      {:else if recording === 'fish'}
+        <p class="note">{app.keysBlocked ? 'Ctrl / Alt / Shift 加一个键；Esc 取消。' : '单按一个键、Ctrl / Alt / Shift 加一个键，或按鼠标侧键；Esc 取消。'}</p>
+      {:else if app.keysBlocked && rawOnly(app.settings.fishHotkey ?? '')}
+        <p class="note bad">「{keyLabel(app.settings.fishHotkey)}」{blockedWhat(app.settings.fishHotkey)}，游戏是以管理员身份运行的，在游戏里按收不到。换成组合键，或者打开下面的「以管理员身份运行」。</p>
+      {:else}
+        <p class="note">休整期在棋盘画面按一下：认一次场上，只算阿戈尔怎么摆、朝哪边（本局页「鱼头」卡片），不动推荐站位。</p>
       {/if}
     </section>
 

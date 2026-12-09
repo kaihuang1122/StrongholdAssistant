@@ -15,6 +15,7 @@
   import EconomyBar from '../components/EconomyBar.svelte'
   import ShopAdviceBar from '../components/ShopAdviceBar.svelte'
   import FieldBoard from '../components/FieldBoard.svelte'
+  import FishHeadCard from '../components/FishHeadCard.svelte'
   import StrategyGrid from '../components/StrategyGrid.svelte'
   import ErrorNote from '../components/ErrorNote.svelte'
   import BondStatus from '../components/BondStatus.svelte'
@@ -618,7 +619,7 @@
     <!-- 工作台：三栏一屏放下。左：盟约；中：资金、提醒、策略、敌方情报、禁用；右：本局可用阵容 -->
     <div class="cols">
       <div class="col">{@render bCore()}{@render bExtra()}<BondStatus /></div>
-      <div class="col">{@render bInfo()}{@render bStrategy()}{@render bAdapt()}<FieldBoard />{@render bEnemy()}{@render bBanned()}</div>
+      <div class="col">{@render bInfo()}{@render bStrategy()}{@render bAdapt()}<FieldBoard /><FishHeadCard />{@render bEnemy()}{@render bBanned()}</div>
       <div class="col">{@render bLineups()}</div>
     </div>
   {:else}
@@ -626,6 +627,7 @@
     {@render bStrategy()}
     {@render bAdapt()}
     <FieldBoard />
+    <FishHeadCard />
     {@render bCore()}
     {@render bExtra()}
     <BondStatus />
