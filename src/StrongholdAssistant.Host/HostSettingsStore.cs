@@ -56,6 +56,8 @@ public sealed class HostSettingsStore(string path)
             FieldAuto = false,
             Control = (json["control"]?.Deserialize<ControlSettings>(HostApi.JsonOptions) ?? new()).Local(),
             FieldHotkey = json["fieldHotkey"]?.GetValue<string>() ?? "Alt+F",
+            FishHotkey = json["fishHotkey"]?.GetValue<string>() ?? "Alt+G",
+            Fish = json["fish"]?.Deserialize<ASPAssistant.Core.Aegir.FishHeadOptions>(HostApi.JsonOptions) ?? new(),
             RunAsAdmin = json["runAsAdmin"]?.GetValue<bool>() ?? true, // v1.0.5 起默认打开：玩家的游戏多是管理员身份，不同意授权就按普通身份运行
             UiSkin = uiSkin,
             UiScheme = json["uiScheme"] is JsonValue schemeValue && schemeValue.TryGetValue<string>(out var scheme)
@@ -123,6 +125,9 @@ public sealed class HostSettingsStore(string path)
             throw new ArgumentException("站位目标无效。");
         ValidateSides(settings);
         if (settings.Routes is null) throw new ArgumentException("敌人路线设置无效。");
+        if (settings.Fish is not { Pinned: not null, Food: not null } fish || !ASPAssistant.Core.Aegir.FishHeadOptions.ValidGoal(fish.Goal)
+            || fish.FishCount is < 2 or > 3 || fish.MaxAegir is < 3 or > 8)
+            throw new ArgumentException("鱼头计算器设置无效。");
         var address = settings.AdbAddress;
         if (address != "" && (address is null ||
             !(System.Text.RegularExpressions.Regex.IsMatch(address, @"\Aemulator-[0-9]+\z") ||

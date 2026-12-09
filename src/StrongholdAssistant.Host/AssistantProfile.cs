@@ -37,7 +37,7 @@ internal sealed record AssistantProfile(string Root, string? Name)
         {
             var source = Path.Combine(Root, "settings.json");
             var settings = UserJsonFile.Read(source, json => System.Text.Json.JsonSerializer.Deserialize<JsonObject>(json)) ?? new();
-            foreach (var key in new[] { "toggleHotkey", "refreshKey", "fieldHotkey" }) settings[key] = "";
+            foreach (var key in new[] { "toggleHotkey", "refreshKey", "fieldHotkey", "fishHotkey" }) settings[key] = "";
             if (settings["routes"] is not JsonObject) settings["routes"] = new JsonObject();
             settings["routes"]!["hotkey"] = "";
             File.WriteAllText(Path.Combine(staging, "settings.json"), settings.ToJsonString());

@@ -30,6 +30,7 @@ public partial class MainWindow
                 () => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 3),
                 blocked => { _routeHotkeyRouter.Reset(); _overlay.SetRouteTapOnly(blocked); });
         else _routeSystemHotkey.Dispose(() => User32.UnregisterHotKey(new WindowInteropHelper(this).Handle, 3));
+        RefreshFishHotkey();
     }
 
     private void InitializeHotkey()
@@ -55,6 +56,7 @@ public partial class MainWindow
                 if (!_keysBlocked && HotkeyParser.Parse(_api.Settings.FieldHotkey) is { } fieldKey
                     && _fieldHotkeyRouter.Observe(key, down, foreground, game, hwnd, fieldKey, modifiers) == true)
                     _api.PublishFieldHotkey();
+                ObserveFishHotkey(key, down, foreground, game, hwnd, modifiers);
                 if (actions.Refresh && !_api.IsRosterScanning)
                 {
                     _scanner?.RefreshShop();

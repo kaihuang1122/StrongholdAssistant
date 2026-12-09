@@ -161,6 +161,7 @@ public sealed partial class HostApi
         api.StartupWorkbench = api.SettingsStore.StartInWorkbench();
         await api.RefreshTrackingAsync();
         await api.InitializePlacementAsync(dataDirectory);
+        await api.InitializeFishHeadAsync(dataDirectory);
         return api;
     }
 
@@ -529,6 +530,9 @@ public sealed partial class HostApi
             case "controlApi": return ControlApiStatus();
             case "runPlacement": return RunActions(PlacementMoves(Placement, Field), args.Length > 0 ? args[0].GetString() : null);
             case "recognizeField": return await RecognizeFieldAsync();
+            case "computeFishHead": return await ComputeFishHeadAsync(args.Length > 0 && args[0].ValueKind == JsonValueKind.True,
+                args.Length > 1 && args[1].ValueKind == JsonValueKind.String ? args[1].GetString() : null);
+            case "fishHead": return FishHead;
             case "placement": return Placement;
             case "board": return Board();
             case "bossBoard": return BossBoard(Read<BossBoardQuery>(0));

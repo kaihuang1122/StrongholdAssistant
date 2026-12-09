@@ -8,9 +8,12 @@ public sealed partial class HostApi
     private readonly object _fieldGate = new();
     private readonly SemaphoreSlim _fieldScanGate = new(1, 1);
     public Func<Task<FieldState>>? ReadCurrentField { get; set; }
+    // 鱼头计算器认场时不触发站位推荐重算；随这次识别的异步流程往下传，不影响同时进行的其他识别。
+    private static readonly AsyncLocal<bool> FieldOnly = new();
 
-    public async Task<FieldState> RecognizeFieldAsync()
+    public async Task<FieldState> RecognizeFieldAsync(bool placement = true)
     {
+        FieldOnly.Value = !placement;
         using var timing = Settings.Collect ? new FieldRecognitionTiming() : null;
         var clock = Settings.Collect ? System.Diagnostics.Stopwatch.StartNew() : null;
         try
@@ -210,6 +213,12 @@ public sealed partial class HostApi
             }
             if (fieldMap != Field?.MapId) ScheduleStrategyAdvice(mapOnly: true);
             using var publishTiming = FieldRecognitionTiming.Measure("publish");
+            if (force)
+            {
+                // 鱼头计算器认场：覆盖层不画站位推荐（含上一份旧推荐），免得挡住棋盘；侧栏的推荐卡片照旧标成过期。
+                _fishFieldMode = FieldOnly.Value;
+                if (FieldOnly.Value) PlacementOverlayChanged?.Invoke(null);
+            }
             if (Settings.FieldAuto || force) FieldOverlayChanged?.Invoke(Field, geometry);
             if (changed is not null && (Settings.FieldAuto || force))
             {
@@ -218,7 +227,7 @@ public sealed partial class HostApi
                 try { Changed?.Invoke("field", changed); }
                 finally { _publishingManualField = false; }
             }
-            if (force) SchedulePlacementCore(force: true);
+            if (force && !FieldOnly.Value) SchedulePlacementCore(force: true);
         });
         await _fieldIdentityWork;
     }
@@ -244,7 +253,9 @@ public sealed partial class HostApi
             _publishingManualField = true;
             try { Changed?.Invoke("field", state); }
             finally { _publishingManualField = false; }
-            SchedulePlacementCore(force: true);
+            // 鱼头模式（最近一次是鱼头快捷键认的场）改名字只重算鱼头，不叫出站位推荐。
+            if (_fishFieldMode) _ = RefreshFishHeadAsync();
+            else SchedulePlacementCore(force: true);
         }
         return state;
     }

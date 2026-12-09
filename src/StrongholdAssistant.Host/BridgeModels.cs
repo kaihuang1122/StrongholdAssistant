@@ -60,6 +60,9 @@ public sealed record SettingsDto(string GameTheme, bool ShopMarkers, bool AutoCh
     public bool FieldAuto { get; init; }
     public ControlSettings Control { get; init; } = new();
     public string FieldHotkey { get; init; } = "Alt+F";
+    /// <summary>鱼头计算器快捷键（2026-11-30 加），默认 Alt+G，'' 为关闭；接收方式同 FieldHotkey。</summary>
+    public string FishHotkey { get; init; } = "Alt+G";
+    public ASPAssistant.Core.Aegir.FishHeadOptions Fish { get; init; } = new();
     public MarkerStyles MarkerStyles { get; init; } = new();
     public bool GameThemeAuto { get; init; } = true;
     public bool MultiInstance { get; init; }

@@ -510,6 +510,7 @@ public partial class MainWindow
             _fieldSystemHotkey.Tap(_api.PublishFieldHotkey);
             return IntPtr.Zero;
         }
+        if (HandleFishHotkeyMessage(message, wParam)) { handled = true; return IntPtr.Zero; }
         if (message == User32.WM_HOTKEY && wParam.ToInt32() == 3)
         {
             handled = true;

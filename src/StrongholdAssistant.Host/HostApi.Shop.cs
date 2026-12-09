@@ -41,6 +41,8 @@ public sealed partial class HostApi
         HostSettingsStore.ValidateSides(settings);
         if (settings.FieldHotkey != "" && HotkeyParser.Parse(settings.FieldHotkey) is null)
             throw new ArgumentException("这个按键用不了，请换一个试试。");
+        if (settings.FishHotkey != "" && HotkeyParser.Parse(settings.FishHotkey) is null)
+            throw new ArgumentException("这个按键用不了，请换一个试试。");
         if (settings.StartupMode is not ("remember" or "sidebar" or "workbench"))
             throw new ArgumentException("启动形态无效。");
         if (settings.RefreshKey != "" && HotkeyParser.Parse(settings.RefreshKey) is null)
